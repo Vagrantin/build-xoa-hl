@@ -42,6 +42,10 @@ class Protocol(unittest.TestCase):
         with patch.object(m,'docker',side_effect=['[{"Config":{"Labels":{"net.xcp-hl.managed":"1"}}}]','']) as docker:
             self.call('remove',id='a'*64)
         self.assertEqual(docker.call_args.args,('rm','a'*64))
+    def test_container_lookup_never_matches_other_objects(self):
+        with patch.object(m,'docker',side_effect=['[{"Config":{"Labels":{"net.xcp-hl.managed":"1"}}}]','']) as docker:
+            self.call('stop',id='a'*64)
+        self.assertEqual(docker.call_args_list[0].args,('container','inspect','a'*64))
     def test_running_container_is_not_removed(self):
         state='[{"Config":{"Labels":{"net.xcp-hl.managed":"1"}},"State":{"Running":true}}]'
         with patch.object(m,'docker',return_value=state) as docker, self.assertRaisesRegex(ValueError,'Stop the container'):

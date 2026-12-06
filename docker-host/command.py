@@ -53,7 +53,8 @@ def lines(value):
 
 def managed(cid):
     require(isinstance(cid, str) and ID.fullmatch(cid), 'Invalid container ID')
-    value = json.loads(docker('inspect', cid))[0]
+    # Containers only: a bare inspect also matches image, volume or network IDs.
+    value = json.loads(docker('container', 'inspect', cid))[0]
     require(value.get('Config', {}).get('Labels', {}).get('net.xcp-hl.managed') == '1', 'Container is not managed by XOA-HL')
     return value
 
