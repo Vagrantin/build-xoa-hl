@@ -57,7 +57,8 @@ class Protocol(unittest.TestCase):
         with patch.object(m.subprocess,'run',return_value=subprocess.CompletedProcess([],1,b'',b'secret')), self.assertRaisesRegex(ValueError,'Docker operation failed'):
             m.docker('info')
     def test_missing_image_downloads_in_background_then_creates(self):
-        with tempfile.TemporaryDirectory() as directory, patch.object(m, 'TASKS', Path(directory)):
+        with tempfile.TemporaryDirectory() as directory, patch.object(m, 'TASKS', Path(directory)), \
+                patch.object(m, 'worker_alive', side_effect=lambda task: task['pid'] == os.getpid()):
             worker = MagicMock(pid=os.getpid())
             with patch.object(m, 'present', return_value=False), patch.object(m, 'docker') as docker, \
                     patch.object(m.subprocess, 'Popen', return_value=worker) as popen:
@@ -77,8 +78,17 @@ class Protocol(unittest.TestCase):
                 m.run_task(tid)
             self.assertEqual([call.args[0] for call in docker.call_args_list], ['pull', 'run'])
             self.assertEqual(m.read_tasks(), [])
-    def test_failed_and_interrupted_downloads_are_reported_and_dismissable(self):
+    def test_reused_pid_is_not_taken_for_a_running_download(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(m, 'TASKS', Path(directory)):
+            # This test process is alive, but it is not the task's worker.
+            now = int(m.time.time())
+            m.write_task('b' * 16, dict(id='b' * 16, kind='pull', image='x', name='', state='running', error='', started=now, pid=os.getpid()))
+            task = m.read_tasks()[0]
+            self.assertEqual((task['state'], task['error']), ('failed', 'Download interrupted; retry'))
+            self.assertFalse(m.worker_alive(dict(id='c' * 16, pid=2 ** 22 + 7)))
+    def test_failed_and_interrupted_downloads_are_reported_and_dismissable(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(m, 'TASKS', Path(directory)), \
+                patch.object(m, 'worker_alive', side_effect=lambda task: task['pid'] == os.getpid()):
             worker = MagicMock(pid=os.getpid())
             with patch.object(m.subprocess, 'Popen', return_value=worker):
                 tid = self.call('pull', image='nginx:alpine')['task']

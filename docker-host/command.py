@@ -118,6 +118,15 @@ def write_task(tid, task):
     temporary.replace(TASKS / (tid + '.json'))
 
 
+def worker_alive(task):
+    # A reused PID is not our worker: its command line must name this task.
+    try:
+        argv = Path('/proc', str(task['pid']), 'cmdline').read_bytes().split(b'\0')
+    except OSError:
+        return False
+    return b'--task' in argv and task['id'].encode() in argv
+
+
 def read_tasks():
     tasks = []
     for path in sorted(TASKS.glob('*.json')) if TASKS.is_dir() else []:
@@ -125,7 +134,7 @@ def read_tasks():
             task = json.loads(path.read_text())
         except (OSError, ValueError):
             continue
-        if task['state'] == 'running' and not Path('/proc', str(task['pid'])).exists():
+        if task['state'] == 'running' and not worker_alive(task):
             task.update(state='failed', error='Download interrupted; retry')
             write_task(path.stem, task)
         if task['state'] == 'failed' and time.time() - task['started'] > 86400:

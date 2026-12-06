@@ -44,7 +44,7 @@ systemctl enable sshd
         'remote_password': env['XCPNG_PASSWORD'], 'iso_url': env['ALMALINUX_ISO_URL'],
         'iso_checksum': env['ALMALINUX_ISO_CHECKSUM'], 'sr_name': env['SR_NAME'],
         'vm_name': 'XOA-HL Docker host v1', 'vm_description': 'Dedicated Docker workload template; protocol v1',
-        'disk_size': 32768, 'vm_memory': 2048, 'network_names': [env['VM_NETWORK_NAME']],
+        'disk_name': 'XOA-HL Docker host system disk', 'disk_size': 32768, 'vm_memory': 2048, 'network_names': [env['VM_NETWORK_NAME']],
         'http_directory': 'docker-host/http', 'boot_wait': '10s',
         'boot_command': ['<wait10>', '<esc><wait2>', '<esc><wait2>', 'linux inst.ks=http://{{ .HTTPIP }}:{{ .HTTPPort }}/inst.ks inst.text<enter>'],
         'shutdown_command': 'passwd -l root; shutdown -P now',
