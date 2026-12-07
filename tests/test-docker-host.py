@@ -110,6 +110,35 @@ class Protocol(unittest.TestCase):
             self.assertEqual(m.read_tasks(), [])
             for bad in ['../x', 'a' * 15, 5]:
                 with self.assertRaises(ValueError): self.call('dismiss', id=bad)
+    def test_failed_download_names_a_fixed_reason(self):
+        cases = [
+            (b'Error response from daemon: manifest for httpd:alpin not found: manifest unknown', 'not found in the registry'),
+            (b"pull access denied for nope/x, repository does not exist or may require 'docker login'", 'not found in the registry'),
+            (b'dial tcp: lookup registry-1.docker.io on 10.0.0.1:53: no such host', 'not reachable'),
+            (b'write /var/lib/docker/tmp/x: no space left on device', 'disk space'),
+            (b'toomanyrequests: You have reached your pull rate limit', 'rate limit'),
+            (b'secret something else', 'check the image name'),
+        ]
+        for stderr, expected in cases:
+            with self.subTest(stderr=stderr), tempfile.TemporaryDirectory() as directory, patch.object(m, 'TASKS', Path(directory)):
+                m.write_task('b' * 16, dict(id='b' * 16, kind='pull', image='x', name='', state='running', error='', started=1, pid=1))
+                def run(args, **kwargs):
+                    kwargs['stderr'].write(stderr)
+                    return subprocess.CompletedProcess(args, 1)
+                request = json.dumps(dict(image='httpd:alpin', args=None)).encode()
+                with patch.object(m.sys, 'stdin', MagicMock(buffer=io.BytesIO(request))), patch.object(m.subprocess, 'run', side_effect=run):
+                    m.run_task('b' * 16)
+                task = json.loads((Path(directory) / ('b' * 16 + '.json')).read_text())
+                self.assertEqual(task['state'], 'failed')
+                self.assertIn(expected, task['error'])
+                self.assertNotIn('secret', task['error']); self.assertNotIn('docker.io', task['error'])
+        with tempfile.TemporaryDirectory() as directory, patch.object(m, 'TASKS', Path(directory)):
+            m.write_task('c' * 16, dict(id='c' * 16, kind='pull', image='x', name='', state='running', error='', started=1, pid=1))
+            request = json.dumps(dict(image='big:1', args=None)).encode()
+            with patch.object(m.sys, 'stdin', MagicMock(buffer=io.BytesIO(request))), \
+                    patch.object(m.subprocess, 'run', side_effect=subprocess.TimeoutExpired('docker', 3600)):
+                m.run_task('c' * 16)
+            self.assertIn('longer than one hour', json.loads((Path(directory) / ('c' * 16 + '.json')).read_text())['error'])
     def test_summary_reports_limits_without_sampling(self):
         cid = 'a' * 64
         replies = {'info': json.dumps(dict(NCPU=4, ServerVersion='27')), 'ps': json.dumps(dict(ID=cid, State='running')),

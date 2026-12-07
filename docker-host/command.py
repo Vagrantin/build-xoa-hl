@@ -17,6 +17,15 @@ ID = re.compile(r'^[a-f0-9]{12,64}$')
 TASK = re.compile(r'^[a-f0-9]{16}$')
 # Background downloads; tmpfs, so a guest reboot clears them.
 TASKS = Path('/run/xoa-hl-docker/tasks')
+# Fixed download failure reasons, matched in order; Docker's own text never leaves the guest.
+PULL_REASONS = (
+    (re.compile(r'no space left on device', re.I), 'Not enough free disk space on the Docker VM'),
+    (re.compile(r'toomanyrequests|rate limit', re.I), 'The registry refused: download rate limit reached; retry later'),
+    (re.compile(r'manifest unknown|not found|pull access denied|repository does not exist|invalid reference format', re.I),
+     'Image or tag not found in the registry, or it needs a login; check the spelling'),
+    (re.compile(r'no such host|dial tcp|i/o timeout|connection refused|network is unreachable|handshake timeout|server misbehaving', re.I),
+     'Registry not reachable from the Docker VM; check its DNS and internet access'),
+)
 
 
 def require(ok, message):
@@ -24,11 +33,16 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def docker(*args, timeout=30):
+def docker(*args, timeout=30, reasons=()):
     # No shell; no caller-selected subcommand. Keep daemon errors and env values out of replies.
     with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
         result = subprocess.run(['/usr/bin/docker', *args], stdout=output, stderr=errors, timeout=timeout,
                                 preexec_fn=limit_output)
+        if result.returncode != 0 and reasons:
+            errors.seek(0)
+            detail = errors.read(65536).decode('utf-8', errors='replace')
+            for pattern, reason in reasons:
+                require(not pattern.search(detail), reason)
         require(result.returncode == 0, 'Docker operation failed; check image, ports, name and Docker service on the VM')
         output.seek(0)
         data = output.read(4 * 1024 * 1024 + 1)
@@ -166,7 +180,15 @@ def run_task(tid):
     task = json.loads(path.read_text())
     error = 'Image download failed; check the image name, registry access and free disk space'
     try:
-        docker('pull', '--quiet', request['image'], timeout=3600)
+        try:
+            docker('pull', '--quiet', request['image'], timeout=3600, reasons=PULL_REASONS)
+        except ValueError as failure:
+            if str(failure) in {reason for _, reason in PULL_REASONS}:
+                error = str(failure)
+            raise
+        except subprocess.TimeoutExpired:
+            error = 'Image download took longer than one hour; retry, or check the registry speed'
+            raise
         if request['args']:
             error = 'Image downloaded, but the container did not start; check its name and published ports'
             docker(*request['args'], request['image'], timeout=60)

@@ -27,15 +27,17 @@ assert not state['tasks'], state['tasks']
 later = [c['ID'] for c in state['containers'] if c['Names'] == 'later']
 assert len(later) == 1, state['containers']
 call('remove', id=later[0])
-# A download that cannot succeed is reported, creates nothing, and can be dismissed.
-task = call('pull', image='registry.invalid/none:1')['task']
-for _ in range(120):
-    failed = [t for t in call('overview')['tasks'] if t['state'] == 'failed']
-    if failed: break
-    time.sleep(1)
-assert failed and failed[0]['id'] == task, call('overview')['tasks']
-call('dismiss', id=task)
-assert call('overview')['tasks'] == []
+# A download that cannot succeed is reported with a fixed reason, creates nothing, and can be dismissed.
+for image, reason in [('registry.invalid/none:1', 'not reachable'), ('busybox:no-such-tag-xoa-hl', 'not found in the registry')]:
+    task = call('pull', image=image)['task']
+    for _ in range(120):
+        failed = [t for t in call('overview')['tasks'] if t['state'] == 'failed']
+        if failed: break
+        time.sleep(1)
+    assert failed and failed[0]['id'] == task, call('overview')['tasks']
+    assert reason in failed[0]['error'], failed[0]['error']
+    call('dismiss', id=task)
+    assert call('overview')['tasks'] == []
 call('logs', id=cid)
 call('start', id=cid)
 call('stop', id=cid)
