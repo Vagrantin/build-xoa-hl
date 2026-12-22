@@ -7,6 +7,7 @@
 set -e
 
 CONFIG_FILE="build.config"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Captured before sourcing the config so the environment can override the pin.
 XOA_HL_TAG_ENV="${XOA_HL_TAG:-}"
@@ -32,6 +33,10 @@ XCPNG_USER="${XCPNG_USER:-root}"
 XCPNG_PASSWORD="${XCPNG_PASSWORD:-YOUR_XCPNG_PASSWORD}"
 VM_NETWORK_NAME="${VM_NETWORK_NAME:-Pool-wide network associated with eth0}"
 VM_NAME="${VM_NAME:-XOA-hl}"
+# VM disk SR, and the ISO SR Packer uploads the AlmaLinux ISO to (lib/README.md).
+SR_NAME="${SR_NAME:-Local storage}"
+# shellcheck source=lib/iso-sr.sh
+source "${SCRIPT_DIR}/../lib/iso-sr.sh"
 ALMALINUX_ROOT_PASSWORD="${ALMALINUX_ROOT_PASSWORD:-YOUR_SECURE_VM_PASSWORD}"
 
 # AlmaLinux version - Latest LTS (AlmaLinux 9)
@@ -167,6 +172,11 @@ fi
 echo "---> xoa-hl RPM: $XOA_HL_RPM_URL"
 echo "---> xoa-hl RPM filename: $(basename "$XOA_HL_RPM_URL")"
 
+# 7c. Pick the SR that receives the ISO upload; stops with the fix when it cannot take it
+echo -e "\n---> Checking the ISO upload SR on $XCPNG_IP..."
+ISO_UPLOAD_SR=$(resolve_iso_sr "$SR_NAME" "$ALMALINUX_ISO_URL")
+echo "---> ISO upload SR: $ISO_UPLOAD_SR (VM disk SR: $SR_NAME)"
+
 # 8. Create build directory and generate files
 echo -e "\n---> Creating Project Directory & Files..."
 mkdir -p "$BUILD_DIR/patches"
@@ -267,7 +277,8 @@ cat > almalinux-build.json << PACKEREOF
       "remote_password": "$XCPNG_PASSWORD",
       "iso_url": "$ALMALINUX_ISO_URL",
       "iso_checksum": "$ALMALINUX_ISO_CHECKSUM",
-      "sr_name": "Local storage",
+      "sr_name": "${SR_NAME}",
+      "sr_iso_name": "${ISO_UPLOAD_SR}",
       "vm_name": "$VM_NAME",
       "vm_description": "XOA HomeLab Edition - AlmaLinux $ALMALINUX_VERSION",
       "disk_size": 10000,

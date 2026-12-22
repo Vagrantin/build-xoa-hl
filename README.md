@@ -14,6 +14,7 @@ Packer-based pipeline that builds the **XOA Home-laber Edition VM appliance** (A
 │   ├── xoa-first-boot.sh      # In-VM: reads XO Lite xenstore provisioning data on first boot
 │   └── xoa-credentials.sh     # In-VM phase 2: sets XO admin credentials (JSON-RPC), then
 │                              # disables itself only after durable success
+├── lib/                  # ISO upload SR helper (copied from setupxcpvm), see lib/README.md
 ├── systemd/
 │   ├── xoa-first-boot.service
 │   └── xoa-credentials.service
@@ -26,6 +27,14 @@ Packer-based pipeline that builds the **XOA Home-laber Edition VM appliance** (A
 Builds run through the CI `build/xoa-vm-agent` pipeline. Its setup script generates the Packer configuration; it is not a workstation build workflow. Packer installs AlmaLinux, guest utilities and the two first-boot services. Keep build credentials in the CI configuration, outside the repository.
 
 ⚠️ `build.config` contains plaintext credentials, never commit it.
+
+## Where the ISO is uploaded
+
+`scripts/setup-xoa-builder.sh` uploads the AlmaLinux ISO to the host's built-in
+`XCP-HL ISO library` SR (`SR_ISO_NAME`), and the VM disk to `SR_NAME` (default
+`Local storage`). Only a host without the library falls back to `SR_NAME`. A
+library that is full, unplugged, unmounted or not unique stops the build
+before Packer runs, with the fix. Rule and options: [lib/README.md](lib/README.md).
 
 ## Which xoa-hl RPM gets installed
 

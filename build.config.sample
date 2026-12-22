@@ -7,6 +7,13 @@ XCPNG_USER="root"
 XCPNG_PASSWORD="MYSTRONGXCPPASSWORD"
 VM_NETWORK_NAME="LAN"
 
+# Storage. SR_NAME holds the VM disk. SR_ISO_NAME receives the AlmaLinux ISO
+# upload (default: the host's built-in "XCP-HL ISO library"). A host without
+# that SR uses SR_NAME; a library that is full, unplugged or unmounted stops the
+# build. SR_ISO_NAME="" sends the ISO to SR_NAME. Rule: lib/README.md
+#SR_NAME="Local storage"
+#SR_ISO_NAME="XCP-HL ISO library"
+
 # AlmaLinux Settings - Latest LTS (AlmaLinux 9)
 ALMALINUX_VERSION="9"
 ALMALINUX_ISO_URL="https://repo.almalinux.org/almalinux/9/isos/x86_64/AlmaLinux-9-latest-x86_64-minimal.iso"
